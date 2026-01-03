@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SIEM Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.8.1/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js/dist/chart.umd.js"></script>
+    <link href="/css/style.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-color: #4361ee;
+            --secondary-color: #3a0ca3;
+            --success-color: #4cc9f0;
+            --danger-color: #f72585;
+            --warning-color: #ff9e00;
+            --dark-color: #212529;
+            --light-color: #f8f9fa;
+        }
+        
+        body {
+            background-color: #f5f7fb;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar {
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .dashboard-header {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            transition: transform 0.3s, box-shadow 0.3s;
+            height: 100%;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+        }
+        
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 15px;
+        }
+        
+        .stat-number {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--dark-color);
+        }
+        
+        .stat-title {
+            color: #666;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            height: 100%;
+        }
+        
+        .recent-events {
+            background: white;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            height: 100%;
+        }
+        
+        .event-item {
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .event-item:last-child {
+            border-bottom: none;
+        }
+        
+        .severity-badge {
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .severity-high { background-color: #ffebee; color: #c62828; }
+        .severity-medium { background-color: #fff3e0; color: #ef6c00; }
+        .severity-low { background-color: #e8f5e9; color: #2e7d32; }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+        }
+        
+        .last-updated {
+            font-size: 12px;
+            color: #888;
+            text-align: right;
+        }
+
+        .chart-container canvas {
+            min-height: 250px;
+            max-height: 400px;
+            height: 300px !important;
+        }
+    </style>
+</head>
+<body>
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand" href="/dashboard">
+                <i class="bi bi-shield-check me-2"></i>
+                <strong>SIEM Dashboard</strong>
+            </a>
+            
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav me-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="/dashboard">
+                            <i class="bi bi-speedometer2 me-1"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="/events">
+                            <i class="bi bi-list-task me-1"></i> Events
+                        </a>
+                    </li>
+                </ul>
+                
+                <div class="navbar-text">
+                    <span class="me-3">
+                        <i class="bi bi-person-circle me-1"></i>
+                        <span id="usernameDisplay"></span>
+                    </span>
+                    <button class="btn btn-outline-light btn-sm" onclick="logout()">
+                        <i class="bi bi-box-arrow-right me-1"></i> Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+    
+    <div class="container-fluid mt-4">
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="dashboard-header">
+                    <div class="row align-items-center">
+                        <div class="col-md-8">
+                            <h2 class="mb-1">Security Dashboard</h2>
+                            <p class="text-muted mb-0">Real-time monitoring of security events</p>
+                        </div>
+                        <div class="col-md-4 text-end">
+                            <button class="btn btn-primary" onclick="refreshDashboard()">
+                                <i class="bi bi-arrow-clockwise me-1"></i> Refresh
+                            </button>
+                            <div class="last-updated mt-2" id="lastUpdated">
+                                Last updated: <span id="updateTime">--:--:--</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mb-4">
+            <div class="col-lg-3 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background-color: #e3f2fd;">
+                        <i class="bi bi-pc-display" style="color: #1976d2;"></i>
+                    </div>
+                    <div class="stat-number" id="totalAgents">0</div>
+                    <div class="stat-title">Active Agents</div>
+                </div>
+            </div>
+            
+            <div class="col-lg-3 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background-color: #f3e5f5;">
+                        <i class="bi bi-shield-exclamation" style="color: #7b1fa2;"></i>
+                    </div>
+                    <div class="stat-number" id="totalEvents24h">0</div>
+                    <div class="stat-title">Events (24h)</div>
+                </div>
+            </div>
+            
+            <div class="col-lg-3 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background-color: #e8f5e9;">
+                        <i class="bi bi-person-check" style="color: #388e3c;"></i>
+                    </div>
+                    <div class="stat-number" id="failedLogins">0</div>
+                    <div class="stat-title">Failed Logins</div>
+                </div>
+            </div>
+            
+            <div class="col-lg-3 col-md-6">
+                <div class="stat-card">
+                    <div class="stat-icon" style="background-color: #fff3e0;">
+                        <i class="bi bi-exclamation-triangle" style="color: #f57c00;"></i>
+                    </div>
+                    <div class="stat-number" id="highSeverity">0</div>
+                    <div class="stat-title">High Severity</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mb-4">
+            <div class="col-lg-8">
+                <div class="chart-container">
+                    <h5>Events Timeline (Last 24 Hours)</h5>
+                    <div class="timeline-chart-wrapper">
+                        <canvas id="timelineChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-4">
+                <div class="chart-container">
+                    <h5>Events by Severity</h5>
+                    <canvas id="severityChart"></canvas>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mb-4">
+            <div class="col-lg-6">
+                <div class="chart-container">
+                    <h5>Top Event Types</h5>
+                    <canvas id="eventTypesChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="col-lg-6">
+                <div class="chart-container">
+                    <h5>Top Processes</h5>
+                    <div id="processesList" class="loading">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                        Loading...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row mb-4">
+            <div class="col-lg-6">
+                <div class="chart-container">
+                    <h5>Top Users</h5>
+                    <div id="topUsersList" class="loading">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                        Loading...
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6">
+                <div class="chart-container">
+                    <h5>Active Agents</h5>
+                    <div id="activeAgentsList" class="loading">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                        Loading...
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row">
+            <div class="col-lg-6">
+                <div class="recent-events">
+                    <h5>Recent Logins</h5>
+                    <div id="recentLogins" class="loading">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                        Loading...
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-lg-6">
+                <div class="recent-events">
+                    <h5>Active Hosts</h5>
+                    <div id="activeHosts" class="loading">
+                        <div class="spinner-border spinner-border-sm" role="status"></div>
+                        Loading...
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        let authToken = null;
+        let charts = {};
+        let autoRefreshInterval = null;
+        let currentAbortController = null;
+        let isLoading = false;
+        window.addEventListener('DOMContentLoaded', () => {
+            checkAuth();
+            loadDashboard();
+            startAutoRefresh();
+        });
+        function checkAuth() {
+            authToken = localStorage.getItem('siem_auth_token');
+            const username = localStorage.getItem('siem_username');
+            
+            if (!authToken || !username) {
+                window.location.href = '/login';
+                return;
+            }
+            
+            document.getElementById('usernameDisplay').textContent = username;
+        }
+        function logout() {
+            localStorage.removeItem('siem_auth_token');
+            localStorage.removeItem('siem_username');
+            window.location.href = '/login';
+        }
+        async function apiCall(endpoint, method = 'GET', body = null, signal = null) {
+            const cacheBuster = `_t=${Date.now()}`;
+            const separator = endpoint.includes('?') ? '&' : '?';
+            const url = endpoint + separator + cacheBuster;
+            
+            const headers = {
+                'Authorization': `Basic ${authToken}`,
+                'Content-Type': 'application/json',
+                'Cache-Control': 'no-cache, no-store, must-revalidate',
+                'Pragma': 'no-cache'
+            };
+
+            const options = {
+                method,
+                headers
+            };
+
+            if (signal) {
+                options.signal = signal;
+            }
+
+            if (body && (method === 'POST' || method === 'PUT')) {
+                options.body = JSON.stringify(body);
+            }
+
+            try {
+                const response = await fetch(url, options);
+
+                if (response.status === 401) {
+                    logout();
+                    return null;
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status} ${response.statusText}`);
+                }
+
+                const json = await response.json();
+
+                if (typeof json !== 'object' || json === null) {
+                    console.warn('Unexpected non-JSON response from', endpoint, json);
+                    return null;
+                }
+
+                return json;
+            } catch (error) {
+                if (error.name === 'AbortError') {
+                    throw error;
+                }
+                console.error(`API call failed for ${endpoint}:`, error);
+                return null;
+            }
+        }
+        async function loadDashboard() {
+            if (!authToken) {
+                console.warn('No auth token, skipping dashboard load');
+                return;
+            }
+            
+            if (isLoading) {
+                console.log('Dashboard load already in progress, skipping');
+                return;
+            }
+            
+            isLoading = true;
+            setIsLoading(true);
+            
+            try {
+                console.log('Loading dashboard data at', new Date().toLocaleTimeString());
+                
+                const endpoints = [
+                    '/api/dashboard/agents',
+                    '/api/dashboard/logins',
+                    '/api/dashboard/hosts',
+                    '/api/dashboard/events-by-type',
+                    '/api/dashboard/events-by-severity',
+                    '/api/dashboard/top-users',
+                    '/api/dashboard/top-processes',
+                    '/api/dashboard/events-timeline'
+                ];
+                
+                const promises = endpoints.map(async (endpoint) => {
+                    try {
+                        return await apiCall(endpoint);
+                    } catch (error) {
+                        console.warn(`Failed to load ${endpoint}:`, error.message);
+                        return null;
+                    }
+                });
+                
+                const results = await Promise.all(promises);
+                
+                const resultsMap = {};
+                endpoints.forEach((endpoint, index) => {
+                    resultsMap[endpoint] = results[index];
+                });
+                
+                updateDashboardUI(resultsMap);
+                
+                console.log('Dashboard updated successfully at', new Date().toLocaleTimeString());
+                
+            } catch (error) {
+                console.error('Critical error in loadDashboard:', error);
+                showToast('Failed to load dashboard data', 'error');
+            } finally {
+                isLoading = false;
+                setIsLoading(false);
+            }
+        }
+
+        function updateDashboardUI(resultsMap) {
+            updateSummaryStats(
+                resultsMap['/api/dashboard/agents'],
+                resultsMap['/api/dashboard/logins'],
+                resultsMap['/api/dashboard/events-by-severity']
+            );
+            
+            updateCharts(
+                resultsMap['/api/dashboard/events-by-type'],
+                resultsMap['/api/dashboard/events-by-severity'],
+                resultsMap['/api/dashboard/events-timeline']
+            );
+            
+            updateRecentLogins(resultsMap['/api/dashboard/logins']);
+            updateActiveHosts(resultsMap['/api/dashboard/hosts']);
+            updateTopUsers(resultsMap['/api/dashboard/top-users']);
+            updateTopProcesses(resultsMap['/api/dashboard/top-processes']);
+            updateActiveAgents(resultsMap['/api/dashboard/agents']);
+            
+            document.getElementById('updateTime').textContent = new Date().toLocaleTimeString('ru-RU', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit'
+            });
+        }
+
+        function setIsLoading(loading) {
+            const spinners = document.querySelectorAll('.loading .spinner-border');
+            const refreshBtn = document.querySelector('button[onclick="refreshDashboard()"]');
+            
+            if (loading) {
+                spinners.forEach(el => el.classList.remove('d-none'));
+                if (refreshBtn) refreshBtn.disabled = true;
+            } else {
+                spinners.forEach(el => el.classList.add('d-none'));
+                if (refreshBtn) refreshBtn.disabled = false;
+            }
+        }
+        function updateSummaryStats(agentsData, loginsData, severityData) {
+            if (agentsData && agentsData.data) {
+                document.getElementById('totalAgents').textContent = agentsData.count || 0;
+            }
+            
+            if (severityData && severityData.data) {
+                const totalEvents = severityData.total_count_24h !== undefined 
+                    ? severityData.total_count_24h 
+                    : severityData.data.reduce((sum, count) => sum + count, 0);
+                document.getElementById('totalEvents24h').textContent = totalEvents;
+                
+                const highIndex = severityData.labels ? severityData.labels.indexOf('high') : 2;
+                if (highIndex !== -1) {
+                    document.getElementById('highSeverity').textContent = severityData.data[highIndex] || 0;
+                }
+            }
+            
+            if (loginsData && loginsData.data) {
+                const failedLoginTypes = [
+                    'failed_login',
+                    'auth_failure', 
+                    'ssh_login_failed',
+                    'invalid_user',
+                    'pam_auth_failure',
+                    'brute_force'
+                ];
+                
+                const failedKeywords = [
+                    'failed', 'failure', 'invalid', 'denied', 
+                    'refused', 'rejected', 'unauthorized'
+                ];
+                
+                let failedCount = 0;
+                
+                for (const login of loginsData.data) {
+                    const eventType = (login.event_type || '').toLowerCase();
+                    const rawLog = (login.raw_log || '').toLowerCase();
+                    
+                    const isFailedByType = failedLoginTypes.some(type => 
+                        eventType.includes(type)
+                    );
+                    
+                    const isFailedByContent = failedKeywords.some(keyword =>
+                        rawLog.toLowerCase().includes(keyword)
+                    );
+                    
+                    const isFailedBySuccess = login.success === false;
+                    
+                    if (isFailedByType || isFailedByContent || isFailedBySuccess) {
+                        failedCount++;
+                    }
+                }
+                
+                document.getElementById('failedLogins').textContent = failedCount;
+            }
+        }
+        function updateCharts(eventsByTypeData, eventsBySeverityData, timelineData) {            
+            if (eventsByTypeData?.labels?.length && eventsByTypeData?.data?.length) {//Events by type
+                if (charts.eventTypesChart) {
+                    charts.eventTypesChart.data.labels = eventsByTypeData.labels.slice(0, 10);
+                    charts.eventTypesChart.data.datasets[0].data = eventsByTypeData.data.slice(0, 10);
+                    charts.eventTypesChart.update('none');
+                } else {
+                    createEventTypesChart(eventsByTypeData);
+                }
+            }            
+            if (eventsBySeverityData?.labels?.length && eventsBySeverityData?.data?.length) {//Events by severity
+                if (charts.severityChart) {
+                    charts.severityChart.data.labels = eventsBySeverityData.labels;
+                    charts.severityChart.data.datasets[0].data = eventsBySeverityData.data;
+                    charts.severityChart.update('none');
+                } else {
+                    createSeverityChart(eventsBySeverityData);
+                }
+            }            
+            if (timelineData?.labels?.length && timelineData?.data?.length) {// Timeline
+                if (charts.timelineChart) {
+                    const shortLabels = timelineData.labels.map(label => 
+                        (label.split(' ').pop() || label).substring(0, 5)
+                    );
+                    
+                    charts.timelineChart.data.labels = shortLabels;
+                    charts.timelineChart.data.datasets[0].data = timelineData.data;
+                    charts.timelineChart.update('none');
+                } else {
+                    createTimelineChart(timelineData);
+                }
+            } else {
+                if (charts.timelineChart) {
+                    charts.timelineChart.destroy();
+                    charts.timelineChart = null;
+                }
+            }
+        }
+        function createEventTypesChart(data) {
+            const ctx = document.getElementById('eventTypesChart').getContext('2d');
+            const backgroundColors = [
+                '#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF',
+                '#FF9F40', '#8AC926', '#1982C4', '#6A4C93', '#FF595E'
+            ];
+            charts.eventTypesChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.labels.slice(0, 10),
+                    datasets: [{
+                        label: 'Number of Events',
+                        data: data.data.slice(0, 10),
+                        backgroundColor: backgroundColors,
+                        borderColor: backgroundColors.map(color => color.replace('0.8', '1')),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            display: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                precision: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        function createSeverityChart(data) {
+            const ctx = document.getElementById('severityChart').getContext('2d');
+            const severityColors = {
+                'critical': '#FF0000',
+                'high': '#FF6384',
+                'medium': '#FF9F40',
+                'low': '#36A2EB',
+                'unknown': '#C9CBCF'
+            };
+            const backgroundColors = data.labels.map(label => 
+                severityColors[label.toLowerCase()] || '#C9CBCF'
+            );
+            charts.severityChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: data.labels,
+                    datasets: [{
+                        data: data.data,
+                        backgroundColor: backgroundColors,
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom'
+                        }
+                    }
+                }
+            });
+        }
+        function createTimelineChart(data) {
+            if (!data || !Array.isArray(data.labels) || !Array.isArray(data.data)) {
+                console.warn('Invalid timeline data:', data);
+                return;
+            }
+
+            const canvas = document.getElementById('timelineChart');
+            const ctx = canvas.getContext('2d');
+            
+            canvas.style.height = '';
+            canvas.style.width = '';
+
+            if (charts.timelineChart) {
+                charts.timelineChart.destroy();
+                charts.timelineChart = null;
+            }
+
+            charts.timelineChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.labels,
+                    datasets: [{
+                        label: 'Events per hour',
+                        data: data.data,
+                        backgroundColor: 'rgba(54, 162, 235, 0.2)',
+                        borderColor: 'rgba(54, 162, 235, 1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#4361ee',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    aspectRatio: 3,
+                    plugins: {
+                        legend: { position: 'top' },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            callbacks: {
+                                label: ctx => `Events: ${ctx.raw}`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Number of Events' },
+                            ticks: { precision: 0 },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Time (hours)' },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        }
+                    }
+                }
+            });
+        }
+        function updateRecentLogins(data) {
+            const container = document.getElementById('recentLogins');            
+            if (!data) {
+                container.innerHTML = '<div class="text-muted">No data received</div>';
+                return;
+            }
+            if (data.status === 'error') {
+                container.innerHTML = `<div class="text-danger">Error: ${data.message || 'Unknown error'}</div>`;
+                return;
+            }
+            if (!data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="text-muted">No recent logins found</div>';
+                return;
+            }
+            let html = '';
+            data.data.slice(0, 8).forEach(login => {
+                const time = login.timestamp ? 
+                    new Date(login.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 
+                    'N/A';
+                const successClass = login.success ? 'text-success' : 'text-danger';
+                const successIcon = login.success ? 'bi-check-circle' : 'bi-x-circle';
+                const eventType = login.event_type || 'login_attempt';
+                html += `
+                    <div class="event-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi ${successIcon} ${successClass} me-2"></i>
+                                <strong>${login.user || 'unknown'}</strong>
+                                <small class="text-muted ms-2">${eventType}</small>
+                            </div>
+                            <div>
+                                <small class="text-muted">${time}</small>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            ${login.hostname || 'Unknown host'} - ${login.source || 'Unknown source'}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+        function updateActiveHosts(data) {
+            const container = document.getElementById('activeHosts');
+            if (!data || !data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="text-muted">No active hosts found</div>';
+                return;
+            }
+            let html = '';
+            data.data.slice(0, 8).forEach(host => {
+                const severity = host.severity_counts || {};
+                const highCount = severity.high || 0;
+                const severityBadge = highCount > 0 ? 
+                    `<span class="badge bg-danger ms-2">${highCount} high</span>` : 
+                    `<span class="badge bg-success ms-2">Normal</span>`;
+                html += `
+                    <div class="event-item">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <i class="bi bi-pc me-2"></i>
+                                <strong>${host.hostname}</strong>
+                                ${severityBadge}
+                            </div>
+                            <div>
+                                <span class="badge bg-primary">${host.event_count} events</span>
+                            </div>
+                        </div>
+                        <div class="small text-muted mt-1">
+                            Sources: ${(host.sources || []).slice(0, 3).join(', ')}
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+        function updateTopProcesses(data) {
+            const container = document.getElementById('processesList');
+            if (!data) {
+                container.innerHTML = '<div class="text-muted">No data received</div>';
+                return;
+            }
+            if (data.status === 'error') {
+                container.innerHTML = `<div class="text-danger">Error: ${data.message || 'Unknown error'}</div>`;
+                return;
+            }
+            if (!data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="text-muted">No process data found</div>';
+                return;
+            }
+            let html = '<table class="table table-sm">';
+            html += '<thead><tr><th>Process</th><th class="text-end">Events</th><th>Sources</th></tr></thead>';
+            html += '<tbody>';
+            data.data.slice(0, 8).forEach(process => {
+                html += `
+                    <tr>
+                        <td>
+                            <i class="bi bi-gear me-2"></i>
+                            ${process.process || 'Unknown'}
+                        </td>
+                        <td class="text-end">
+                            <span class="badge bg-primary">${process.event_count || 0}</span>
+                        </td>
+                        <td>
+                            <small class="text-muted">${(process.sources || []).slice(0, 2).join(', ')}</small>
+                        </td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        function updateTopUsers(data) {
+            const container = document.getElementById('topUsersList');
+            if (!data) {
+                container.innerHTML = '<div class="text-muted">No data received</div>';
+                return;
+            }
+            if (data.status === 'error') {
+                container.innerHTML = `<div class="text-danger">Error: ${data.message || 'Unknown error'}</div>`;
+                return;
+            }
+            if (!data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="text-muted">No user data found</div>';
+                return;
+            }
+            let html = '<table class="table table-sm">';
+            html += '<thead><tr><th>User</th><th class="text-end">Events</th><th>Event Types</th></tr></thead>';
+            html += '<tbody>';
+            data.data.slice(0, 8).forEach(user => {
+                html += `
+                    <tr>
+                        <td>
+                            <i class="bi bi-person-circle me-2"></i>
+                            ${user.user || 'Unknown'}
+                        </td>
+                        <td class="text-end">
+                            <span class="badge bg-primary">${user.event_count || 0}</span>
+                        </td>
+                        <td>
+                            <small class="text-muted">${(user.event_types || []).slice(0, 2).join(', ')}</small>
+                        </td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        function updateActiveAgents(data) {
+            const container = document.getElementById('activeAgentsList');
+            if (!data || !data.data || data.data.length === 0) {
+                container.innerHTML = '<div class="text-muted">No active agents found</div>';
+                return;
+            }
+            let html = '<table class="table table-sm">';
+            html += '<thead><tr><th>Agent</th><th class="text-end">Events</th><th>Last Activity</th></tr></thead>';
+            html += '<tbody>';
+            data.data.slice(0, 8).forEach(agent => {
+                const lastActivity = agent.last_activity ? 
+                    new Date(agent.last_activity).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : 
+                    'N/A';
+                html += `
+                    <tr>
+                        <td>
+                            <i class="bi bi-hdd me-2"></i>
+                            ${agent.agent_id || 'Unknown'}
+                        </td>
+                        <td class="text-end">
+                            <span class="badge bg-primary">${agent.event_count || 0}</span>
+                        </td>
+                        <td>
+                            <small class="text-muted">${lastActivity}</small>
+                        </td>
+                    </tr>
+                `;
+            });
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+        function refreshDashboard() {
+            console.log('Manual refresh triggered at', new Date().toLocaleTimeString());
+            if (charts.timelineChart) {
+                charts.timelineChart.destroy();
+                charts.timelineChart = null;
+            }
+            if (charts.severityChart) {
+                charts.severityChart.destroy();
+                charts.severityChart = null;
+            }
+            if (charts.eventTypesChart) {
+                charts.eventTypesChart.destroy();
+                charts.eventTypesChart = null;
+            }
+            loadDashboard();
+        }
+        function startAutoRefresh() {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+            
+            autoRefreshInterval = setInterval(() => {
+                console.log('Auto-refreshing dashboard at', new Date().toLocaleTimeString());
+                refreshDashboard();
+            }, 15000);
+        }
+        window.addEventListener('beforeunload', () => {
+            if (autoRefreshInterval) {
+                clearInterval(autoRefreshInterval);
+            }
+        });
+        function showToast(message, type = 'info') {
+            const toast = document.createElement('div');
+            toast.className = `toast align-items-center text-bg-${type} border-0`;
+            toast.setAttribute('role', 'alert');
+            toast.innerHTML = `
+                <div class="d-flex">
+                    <div class="toast-body">${message}</div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            `;
+            document.body.appendChild(toast);
+            const bsToast = new bootstrap.Toast(toast, { delay: 3000 });
+            bsToast.show();
+            toast.addEventListener('hidden.bs.toast', () => {
+                document.body.removeChild(toast);
+            });
+        }
+    </script>
+</body>
+</html>
